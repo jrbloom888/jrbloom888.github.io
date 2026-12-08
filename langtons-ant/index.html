@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Langton's ant · Sandbox</title>
+  <link rel="stylesheet" href="../style.css">
+  <style>
+    canvas { display: block; width: 100%; height: auto; background: var(--sim-bg); border: 1px solid var(--line); image-rendering: pixelated; }
+    .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 14px 0; }
+    button { font: inherit; padding: 6px 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--ink); cursor: pointer; }
+    button:hover, button:focus-visible { background: var(--accent); color: #fff; border-color: var(--accent); outline: none; }
+    label { display: flex; gap: 8px; align-items: center; }
+  </style>
+</head>
+<body>
+<main>
+  <p><a href="../index.html">← Back</a></p>
+  <h1>Langton's ant</h1>
+  <p>An ant walks on a grid. On a white cell it turns right; on a black cell it turns left. Either way it flips the cell's color and steps forward. For about 10,000 steps it looks random, then it builds a diagonal "highway" forever.</p>
+
+  <canvas id="c" width="600" height="400" aria-label="Langton's ant grid"></canvas>
+  <div class="controls">
+    <button id="toggle">Pause</button>
+    <button id="reset">Reset</button>
+    <label>Speed <input id="speed" type="range" min="1" max="500" value="20"></label>
+    <span class="muted">Steps: <span id="steps">0</span></span>
+  </div>
+</main>
+
+<script>
+// ---- Setup ----
+const COLS = 150, ROWS = 100, CELL = 4;      // grid size and pixel size of each cell
+const canvas = document.getElementById("c");
+canvas.width = COLS * CELL;
+canvas.height = ROWS * CELL;
+const ctx = canvas.getContext("2d");
+
+let grid, x, y, dir, steps, running = true;
+// dir: 0 = up, 1 = right, 2 = down, 3 = left
+const DX = [0, 1, 0, -1];
+const DY = [-1, 0, 1, 0];
+
+function reset() {
+  grid = new Uint8Array(COLS * ROWS);        // 0 = white, 1 = black
+  x = Math.floor(COLS / 2);
+  y = Math.floor(ROWS / 2);
+  dir = 0;
+  steps = 0;
+  draw();
+}
+
+// ---- The whole simulation is this one function ----
+function step() {
+  const i = y * COLS + x;
+  if (grid[i] === 0) dir = (dir + 1) % 4;    // white: turn right
+  else dir = (dir + 3) % 4;                  // black: turn left
+  grid[i] = 1 - grid[i];                     // flip the cell's color
+  x = (x + DX[dir] + COLS) % COLS;           // move forward (wraps around the edges)
+  y = (y + DY[dir] + ROWS) % ROWS;
+  steps++;
+}
+
+// ---- Drawing ----
+function draw() {
+  const css = getComputedStyle(document.documentElement);
+  ctx.fillStyle = css.getPropertyValue("--sim-bg");
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = css.getPropertyValue("--sim-cell");
+  for (let j = 0; j < grid.length; j++) {
+    if (grid[j]) ctx.fillRect((j % COLS) * CELL, Math.floor(j / COLS) * CELL, CELL, CELL);
+  }
+  ctx.fillStyle = css.getPropertyValue("--sim-ant");
+  ctx.fillRect(x * CELL - 1, y * CELL - 1, CELL + 2, CELL + 2);
+  document.getElementById("steps").textContent = steps;
+}
+
+// ---- Main loop: runs ~60 times a second, does several steps each time ----
+const speed = document.getElementById("speed");
+function loop() {
+  if (running) {
+    for (let n = 0; n < Number(speed.value); n++) step();
+    draw();
+  }
+  requestAnimationFrame(loop);
+}
+
+document.getElementById("toggle").onclick = (e) => {
+  running = !running;
+  e.target.textContent = running ? "Pause" : "Play";
+};
+document.getElementById("reset").onclick = reset;
+
+reset();
+loop();
+</script>
+</body>
+</html>
