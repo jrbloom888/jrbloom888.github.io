@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Boids · Sandbox</title>
+  <style>
+    body { margin: 0; background: #000; color: #fff; font: 15px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+    main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+    a { color: #fff; }
+    h1 { font-size: 1.4rem; margin: 12px 0 4px; font-weight: 600; }
+    canvas { display: block; width: 100%; height: auto; border: 1px solid #fff; margin-top: 16px; touch-action: none; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px 24px; margin-top: 14px; }
+    label { display: flex; flex-direction: column; gap: 2px; }
+    input[type=range] { width: 100%; accent-color: #fff; }
+    button { font: inherit; color: #fff; background: #000; border: 1px solid #fff; padding: 6px 16px; cursor: pointer; margin-top: 14px; }
+    button:hover, button:focus-visible { background: #fff; color: #000; outline: none; }
+    .dim { color: #999; }
+  </style>
+</head>
+<body>
+<main>
+  <a href="../index.html">← Back</a>
+  <h1>Boids</h1>
+  <p class="dim">Each bird follows three rules: steer away from crowding, match the heading of neighbors, and drift toward the group. Nothing tells the flock what to do. Move your pointer over it to scare them.</p>
+
+  <canvas id="c" width="960" height="600" aria-label="Flocking birds simulation"></canvas>
+
+  <div class="controls">
+    <label>Separation <span id="sepV"></span><input id="sep" type="range" min="0" max="3" step="0.05" value="1.5"></label>
+    <label>Alignment <span id="aliV"></span><input id="ali" type="range" min="0" max="3" step="0.05" value="1"></label>
+    <label>Cohesion <span id="cohV"></span><input id="coh" type="range" min="0" max="3" step="0.05" value="0.8"></label>
+    <label>Vision radius <span id="visV"></span><input id="vis" type="range" min="20" max="150" step="1" value="60"></label>
+    <label>Number of boids <span id="numV"></span><input id="num" type="range" min="10" max="400" step="10" value="150"></label>
+  </div>
+  <button id="reset">Scatter</button>
+</main>
+
+<script>
+// ---------- Setup ----------
+const W = 960, H = 600;
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+const MAX_SPEED = 110, MIN_SPEED = 45;   // px/s
+const params = { sep: 1.5, ali: 1, coh: 0.8, vis: 60, num: 150 };
+
+let boids = [];
+function makeBoid() {
+  const a = Math.random() * Math.PI * 2, s = MIN_SPEED + Math.random() * 40;
+  return { x: Math.random() * W, y: Math.random() * H, vx: Math.cos(a) * s, vy: Math.sin(a) * s };
+}
+function scatter() { boids = Array.from({ length: params.num }, makeBoid); }
+
+// ---------- Pointer (scares boids) ----------
+const pointer = { x: -999, y: -999 };
+canvas.addEventListener("pointermove", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  pointer.x = (e.clientX - rect.left) * W / rect.width;
+  pointer.y = (e.clientY - rect.top) * H / rect.height;
+});
+canvas.addEventListener("pointerleave", () => { pointer.x = pointer.y = -999; });
+
+// Shortest distance along one axis when the world wraps around at the edges
+function wrap(d, size) { return d > size / 2 ? d - size : d < -size / 2 ? d + size : d; }
+
+// ---------- The three rules ----------
+function update(dt) {
+  const visR = params.vis, sepR = visR * 0.4;
+  const next = boids.map((b) => {
+    let cx = 0, cy = 0, avx = 0, avy = 0, px = 0, py = 0, n = 0;
+
+    for (const o of boids) {
+      if (o === b) continue;
+      const dx = wrap(o.x - b.x, W), dy = wrap(o.y - b.y, H);
+      const dist = Math.hypot(dx, dy);
+      if (dist === 0 || dist > visR) continue;
+      n++;
+      cx += dx; cy += dy;               // cohesion: where are my neighbors, relative to me?
+      avx += o.vx; avy += o.vy;         // alignment: how are my neighbors moving?
+      if (dist < sepR) {                // separation: push away from anyone too close
+        const push = 1 - dist / sepR;
+        px -= (dx / dist) * push; py -= (dy / dist) * push;
+      }
+    }
+
+    let ax = 0, ay = 0;
+    if (n > 0) {
+      ax += (cx / n) * params.coh * 0.5;               // toward the group's center
+      ay += (cy / n) * params.coh * 0.5;
+      ax += (avx / n - b.vx) * params.ali * 3;         // toward the group's heading
+      ay += (avy / n - b.vy) * params.ali * 3;
+    }
+    ax += px * params.sep * 600;
+    ay += py * params.sep * 600;
+
+    // Flee from the pointer
+    const mx = wrap(b.x - pointer.x, W), my = wrap(b.y - pointer.y, H), md = Math.hypot(mx, my);
+    if (md < 110 && md > 0) { ax += (mx / md) * 900 * (1 - md / 110); ay += (my / md) * 900 * (1 - md / 110); }
+
+    // Update velocity, then keep the speed in a sensible range
+    let vx = b.vx + ax * dt, vy = b.vy + ay * dt;
+    const sp = Math.hypot(vx, vy) || 1;
+    const clamped = Math.min(MAX_SPEED, Math.max(MIN_SPEED, sp));
+    vx *= clamped / sp; vy *= clamped / sp;
+
+    return { x: (b.x + vx * dt + W) % W, y: (b.y + vy * dt + H) % H, vx, vy };
+  });
+  boids = next;
+}
+
+// ---------- Drawing ----------
+function draw() {
+  ctx.fillStyle = "rgba(0,0,0,0.28)";    // not fully clearing leaves short fading trails
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#fff";
+  for (const b of boids) {
+    const a = Math.atan2(b.vy, b.vx), c = Math.cos(a), s = Math.sin(a);
+    ctx.beginPath();
+    ctx.moveTo(b.x + c * 7, b.y + s * 7);                       // nose
+    ctx.lineTo(b.x - c * 5 - s * 3.5, b.y - s * 5 + c * 3.5);   // left tail
+    ctx.lineTo(b.x - c * 5 + s * 3.5, b.y - s * 5 - c * 3.5);   // right tail
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+// ---------- Controls ----------
+function bind(id, key, fmt) {
+  const input = document.getElementById(id), label = document.getElementById(id + "V");
+  const apply = () => {
+    params[key] = Number(input.value);
+    label.textContent = fmt ? fmt(params[key]) : params[key];
+    if (key === "num") {                       // add or remove boids without restarting
+      while (boids.length < params.num) boids.push(makeBoid());
+      boids.length = params.num;
+    }
+  };
+  input.addEventListener("input", apply);
+  apply();
+}
+bind("sep", "sep", (v) => v.toFixed(2));
+bind("ali", "ali", (v) => v.toFixed(2));
+bind("coh", "coh", (v) => v.toFixed(2));
+bind("vis", "vis");
+bind("num", "num");
+document.getElementById("reset").onclick = scatter;
+
+// ---------- Main loop ----------
+scatter();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
