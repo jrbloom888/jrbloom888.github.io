@@ -1,0 +1,37 @@
+/* Shared styles for the whole site. Change the colors here and every page updates. */
+:root {
+  --bg: #f3f5f7;
+  --ink: #14212e;
+  --muted: #5b6b7a;
+  --line: #cfd8e0;
+  --accent: #0b6bcb;
+  --sim-bg: #ffffff;
+  --sim-cell: #14212e;
+  --sim-ant: #e5484d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e151c; --ink: #e6edf3; --muted: #8b9bab; --line: #243240;
+    --accent: #58a6ff; --sim-bg: #0a1016; --sim-cell: #e6edf3; --sim-ant: #ff6b70;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+  background-image: linear-gradient(var(--line) 1px, transparent 1px),
+                    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 32px 32px; /* graph-paper background */
+}
+main { max-width: 720px; margin: 0 auto; padding: 56px 20px 80px; }
+h1 { font-size: 2.4rem; line-height: 1.1; margin: 0 0 12px; }
+p { max-width: 60ch; }
+a { color: var(--accent); }
+.muted { color: var(--muted); }
+.sim-list { list-style: none; padding: 0; margin: 32px 0 0; }
+.sim-list a {
+  display: block; padding: 16px 18px; margin-bottom: 12px; text-decoration: none; color: inherit;
+  background: var(--bg); border: 1px solid var(--line); border-left: 4px solid var(--accent);
+}
+.sim-list a:hover, .sim-list a:focus-visible { border-color: var(--accent); outline: none; }
+.sim-list strong { display: block; font-size: 1.1rem; }
